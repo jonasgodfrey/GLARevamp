@@ -738,6 +738,191 @@ async def get_series():
     series = await db.sermons.distinct("series")
     return [s for s in series if s]
 
+# ==================== PAYSTACK GIVING/DONATION ROUTES ====================
+
+class GivingInitialize(BaseModel):
+    email: EmailStr
+    amount: float  # Amount in Naira
+    giving_type: str  # tithe, offering, benevolent
+    name: Optional[str] = None
+    phone: Optional[str] = None
+    callback_url: str
+
+class GivingResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str
+    reference: str
+    email: str
+    amount: float
+    giving_type: str
+    name: Optional[str] = None
+    phone: Optional[str] = None
+    status: str  # pending, success, failed
+    created_at: str
+    paid_at: Optional[str] = None
+
+@api_router.post("/giving/initialize")
+async def initialize_giving(data: GivingInitialize):
+    """Initialize a giving/donation payment with Paystack"""
+    if not PAYSTACK_SECRET_KEY:
+        raise HTTPException(status_code=500, detail="Payment gateway not configured")
+    
+    # Convert Naira to Kobo (smallest unit)
+    amount_kobo = int(data.amount * 100)
+    reference = f"gla_{data.giving_type}_{uuid.uuid4().hex[:12]}"
+    
+    # Store giving record in database
+    giving_record = {
+        "id": str(uuid.uuid4()),
+        "reference": reference,
+        "email": data.email,
+        "amount": data.amount,
+        "giving_type": data.giving_type,
+        "name": data.name,
+        "phone": data.phone,
+        "status": "pending",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "paid_at": None
+    }
+    await db.givings.insert_one(giving_record)
+    
+    # Initialize transaction with Paystack
+    async with httpx.AsyncClient() as client:
+        response = await client.post(
+            "https://api.paystack.co/transaction/initialize",
+            headers={
+                "Authorization": f"Bearer {PAYSTACK_SECRET_KEY}",
+                "Content-Type": "application/json"
+            },
+            json={
+                "email": data.email,
+                "amount": amount_kobo,
+                "reference": reference,
+                "callback_url": data.callback_url,
+                "metadata": {
+                    "giving_type": data.giving_type,
+                    "name": data.name,
+                    "phone": data.phone,
+                    "custom_fields": [
+                        {"display_name": "Giving Type", "variable_name": "giving_type", "value": data.giving_type.title()},
+                        {"display_name": "Donor Name", "variable_name": "donor_name", "value": data.name or "Anonymous"}
+                    ]
+                }
+            }
+        )
+        result = response.json()
+    
+    if result.get("status"):
+        return {
+            "authorization_url": result["data"]["authorization_url"],
+            "reference": result["data"]["reference"],
+            "access_code": result["data"]["access_code"]
+        }
+    
+    # Update record as failed
+    await db.givings.update_one({"reference": reference}, {"$set": {"status": "failed"}})
+    raise HTTPException(status_code=400, detail=result.get("message", "Payment initialization failed"))
+
+@api_router.get("/giving/verify/{reference}")
+async def verify_giving(reference: str):
+    """Verify a giving payment with Paystack"""
+    if not PAYSTACK_SECRET_KEY:
+        raise HTTPException(status_code=500, detail="Payment gateway not configured")
+    
+    async with httpx.AsyncClient() as client:
+        response = await client.get(
+            f"https://api.paystack.co/transaction/verify/{reference}",
+            headers={"Authorization": f"Bearer {PAYSTACK_SECRET_KEY}"}
+        )
+        result = response.json()
+    
+    if result.get("status") and result["data"]["status"] == "success":
+        # Update giving record
+        await db.givings.update_one(
+            {"reference": reference},
+            {"$set": {
+                "status": "success",
+                "paid_at": datetime.now(timezone.utc).isoformat()
+            }}
+        )
+        return {
+            "status": "success",
+            "reference": reference,
+            "amount": result["data"]["amount"] / 100,  # Convert kobo to naira
+            "message": "Thank you for your generous giving!"
+        }
+    
+    return {"status": "failed", "reference": reference, "message": "Payment verification failed"}
+
+@api_router.post("/giving/webhook")
+async def paystack_webhook(request: Request):
+    """Handle Paystack webhook events"""
+    from starlette.requests import Request
+    
+    signature = request.headers.get("x-paystack-signature", "")
+    body = await request.body()
+    
+    # Verify signature
+    if PAYSTACK_SECRET_KEY:
+        computed_signature = hmac.new(
+            PAYSTACK_SECRET_KEY.encode('utf-8'),
+            body,
+            hashlib.sha512
+        ).hexdigest()
+        
+        if not hmac.compare_digest(computed_signature, signature):
+            raise HTTPException(status_code=401, detail="Invalid signature")
+    
+    event = await request.json()
+    
+    if event.get("event") == "charge.success":
+        reference = event["data"]["reference"]
+        await db.givings.update_one(
+            {"reference": reference},
+            {"$set": {
+                "status": "success",
+                "paid_at": datetime.now(timezone.utc).isoformat()
+            }}
+        )
+    
+    return {"status": "ok"}
+
+@api_router.get("/giving/history", response_model=List[GivingResponse])
+async def get_giving_history(admin: dict = Depends(get_current_admin)):
+    """Get all giving records (admin only)"""
+    givings = await db.givings.find({"status": "success"}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    return givings
+
+@api_router.get("/giving/stats")
+async def get_giving_stats(admin: dict = Depends(get_current_admin)):
+    """Get giving statistics (admin only)"""
+    # Get totals by giving type
+    pipeline = [
+        {"$match": {"status": "success"}},
+        {"$group": {
+            "_id": "$giving_type",
+            "total": {"$sum": "$amount"},
+            "count": {"$sum": 1}
+        }}
+    ]
+    results = await db.givings.aggregate(pipeline).to_list(100)
+    
+    stats = {"tithe": 0, "offering": 0, "benevolent": 0, "total": 0}
+    for r in results:
+        if r["_id"] in stats:
+            stats[r["_id"]] = r["total"]
+        stats["total"] += r["total"]
+    
+    # Get recent givings count
+    stats["total_transactions"] = await db.givings.count_documents({"status": "success"})
+    
+    return stats
+
+@api_router.get("/giving/public-key")
+async def get_paystack_public_key():
+    """Get Paystack public key for frontend"""
+    return {"public_key": PAYSTACK_PUBLIC_KEY}
+
 # Include the router in the main app
 app.include_router(api_router)
 
