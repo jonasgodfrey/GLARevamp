@@ -12,6 +12,7 @@ import EventsPage, { EventDetailPage } from './pages/EventsPage';
 import GalleryPage from './pages/GalleryPage';
 import ContactPage from './pages/ContactPage';
 import PostsPage, { PostDetailPage } from './pages/PostsPage';
+import GivingPage, { GivingCallbackPage } from './pages/GivingPage';
 
 // Admin Pages
 import AdminLoginPage from './pages/admin/AdminLoginPage';
