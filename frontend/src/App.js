@@ -26,6 +26,7 @@ import AdminLivestreamPage from './pages/admin/AdminLivestreamPage';
 import AdminPrayerRequestsPage from './pages/admin/AdminPrayerRequestsPage';
 import AdminMessagesPage from './pages/admin/AdminMessagesPage';
 import AdminSettingsPage from './pages/admin/AdminSettingsPage';
+import AdminGivingPage from './pages/admin/AdminGivingPage';
 
 // Protected Route Component
 const ProtectedRoute = ({ children }) => {
