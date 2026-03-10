@@ -12,7 +12,8 @@ import {
   LogOut,
   MessageSquare,
   Menu,
-  X
+  X,
+  DollarSign
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Toaster } from 'sonner';
