@@ -92,6 +92,7 @@ function App() {
             <Route path="prayer-requests" element={<AdminPrayerRequestsPage />} />
             <Route path="messages" element={<AdminMessagesPage />} />
             <Route path="settings" element={<AdminSettingsPage />} />
+            <Route path="giving" element={<AdminGivingPage />} />
           </Route>
 
           {/* Catch all - redirect to home */}
