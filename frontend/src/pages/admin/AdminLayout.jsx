@@ -27,6 +27,7 @@ const navItems = [
   { name: 'Events', path: '/admin/events', icon: Calendar },
   { name: 'Gallery', path: '/admin/gallery', icon: Image },
   { name: 'Livestream', path: '/admin/livestream', icon: Radio },
+  { name: 'Giving', path: '/admin/giving', icon: DollarSign },
   { name: 'Prayer Requests', path: '/admin/prayer-requests', icon: Heart },
   { name: 'Messages', path: '/admin/messages', icon: MessageSquare },
   { name: 'Settings', path: '/admin/settings', icon: Settings },
