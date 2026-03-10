@@ -12,6 +12,7 @@ const navLinks = [
   { name: 'Events', path: '/events' },
   { name: 'Gallery', path: '/gallery' },
   { name: 'Blog', path: '/posts' },
+  { name: 'Give', path: '/giving' },
   { name: 'Contact', path: '/contact' },
 ];
 
