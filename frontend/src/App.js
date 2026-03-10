@@ -63,6 +63,8 @@ function App() {
           <Route path="/contact" element={<Layout><ContactPage /></Layout>} />
           <Route path="/posts" element={<Layout><PostsPage /></Layout>} />
           <Route path="/posts/:slug" element={<Layout><PostDetailPage /></Layout>} />
+          <Route path="/giving" element={<Layout><GivingPage /></Layout>} />
+          <Route path="/giving/callback" element={<Layout><GivingCallbackPage /></Layout>} />
 
           {/* Admin Routes */}
           <Route path="/admin/login" element={<AdminLoginPage />} />
