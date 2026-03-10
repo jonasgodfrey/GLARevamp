@@ -31,6 +31,10 @@ SECRET_KEY = os.environ.get('JWT_SECRET', 'guiding-light-assembly-secret-key-202
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_HOURS = 24
 
+# Paystack Configuration
+PAYSTACK_SECRET_KEY = os.environ.get('PAYSTACK_SECRET_KEY', '')
+PAYSTACK_PUBLIC_KEY = os.environ.get('PAYSTACK_PUBLIC_KEY', '')
+
 # Create the main app
 app = FastAPI(title="Guiding Light Assembly API")
 
